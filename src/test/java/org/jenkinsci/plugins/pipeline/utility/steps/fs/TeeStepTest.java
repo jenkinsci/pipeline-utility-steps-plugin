@@ -89,6 +89,63 @@ class TeeStepTest {
     }
 
     @Test
+    @Issue("https://github.com/jenkinsci/pipeline-utility-steps-plugin/issues/514")
+    void agentReconnect() throws Throwable {
+        sessions.then(r -> {
+            var agent = r.createSlave("remote", null, null);
+            WorkflowJob p = r.createProject(WorkflowJob.class, "p");
+            p.setDefinition(new CpsFlowDefinition(
+                    """
+                            node('remote') {
+                              tee('x.log') {
+                                echo 'before'
+                                semaphore 'reconnect'
+                                def status = isUnix() ? sh(script: '#!/bin/sh\\necho after\\nexit 7', returnStatus: true)
+                                                      : bat(script: '@echo off\\necho after\\nexit /b 7', returnStatus: true)
+                                assert status == 7
+                              }
+                              echo(/got: ${readFile('x.log').trim().replaceAll('\\\\s+', ' ')}/)
+                            }""",
+                    true));
+            WorkflowRun b = p.scheduleBuild2(0).waitForStart();
+            SemaphoreStep.waitForStart("reconnect/1", b);
+            r.disconnectSlave(agent);
+            r.waitOnline(agent);
+            SemaphoreStep.success("reconnect/1", null);
+            r.assertBuildStatusSuccess(r.waitForCompletion(b));
+            r.assertLogContains("got: before after", b);
+        });
+    }
+
+    @Test
+    @Issue("https://github.com/jenkinsci/pipeline-utility-steps-plugin/issues/514")
+    void differentAgentAfterDisconnect() throws Throwable {
+        sessions.then(r -> {
+            var agent = r.createSlave("remote", null, null);
+            r.createSlave("other", null, null);
+            WorkflowJob p = r.createProject(WorkflowJob.class, "p");
+            p.setDefinition(new CpsFlowDefinition(
+                    """
+                            node('remote') {
+                              tee('x.log') {
+                                semaphore 'disconnect'
+                                node('other') {
+                                  if (isUnix()) { sh 'true' } else { bat 'rem' }
+                                }
+                              }
+                            }""",
+                    true));
+            WorkflowRun b = p.scheduleBuild2(0).waitForStart();
+            SemaphoreStep.waitForStart("disconnect/1", b);
+            r.disconnectSlave(agent);
+            r.waitOnline(agent);
+            SemaphoreStep.success("disconnect/1", null);
+            r.assertBuildStatus(Result.FAILURE, r.waitForCompletion(b));
+            r.assertLogContains("Can't send a remote FilePath to a different remote channel", b);
+        });
+    }
+
+    @Test
     @Issue({"JENKINS-54346", "JENKINS-55505"})
     void closed() throws Throwable {
         sessions.then(r -> {

@@ -31,6 +31,7 @@ import hudson.model.Run;
 import hudson.remoting.Channel;
 import hudson.remoting.RemoteOutputStream;
 import hudson.remoting.VirtualChannel;
+import hudson.slaves.SlaveComputer;
 import java.io.File;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
@@ -108,7 +109,7 @@ public class TeeStep extends Step {
 
     private static class TeeFilter extends ConsoleLogFilter implements Serializable {
 
-        private final FilePath f;
+        private FilePath f;
         private boolean transferredToRemote = false;
         private transient OutputStream stream = null;
 
@@ -118,20 +119,20 @@ public class TeeStep extends Step {
 
         @SuppressWarnings("rawtypes")
         @Override
-        public OutputStream decorateLogger(Run build, final OutputStream logger) throws IOException, InterruptedException {
+        public synchronized OutputStream decorateLogger(Run build, final OutputStream logger) throws IOException, InterruptedException {
             return new TeeOutputStream(logger, stream = append(f, stream));
         }
 
         private static final long serialVersionUID = 1;
 
-        void close() throws IOException {
+        synchronized void close() throws IOException {
             if (stream != null) {
                 stream.close();
                 stream = null;
             }
         }
 
-        private void writeObject(ObjectOutputStream oos) throws IOException, InterruptedException {
+        private synchronized void writeObject(ObjectOutputStream oos) throws IOException, InterruptedException {
             /*
               This gets called either to serialize to allow resume or to transfer to a remote.
               When resuming, the stream gets recreated as and when needed.
@@ -140,7 +141,17 @@ public class TeeStep extends Step {
               The transferredToRemote is used to detect whether the stream got serialized as well
               which is also guaranteeing backward compatibility when resuming after plug-in upgrade.
              */
-            transferredToRemote = Channel.current() != null;
+            Channel target = Channel.current();
+            // SlaveComputer.setChannel records the owner on each channel. Only follow a
+            // reconnect of that same computer, never another agent with the same name.
+            if (target != null && f.getChannel() instanceof Channel previous && previous != target
+                    && previous.isClosingOrClosed()
+                    && previous.getProperty(SlaveComputer.class) instanceof SlaveComputer computer
+                    && computer.getChannel() == target) {
+                f = new FilePath(target, f.getRemote());
+                stream = null;
+            }
+            transferredToRemote = target != null;
             oos.defaultWriteObject();
             // Reset the transferredToRemote to ensure it doesn't get stored for resuming later.
             boolean saveStream = transferredToRemote;
