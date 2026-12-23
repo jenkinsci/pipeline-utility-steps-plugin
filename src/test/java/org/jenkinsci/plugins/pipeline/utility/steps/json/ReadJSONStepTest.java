@@ -49,6 +49,7 @@ import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.jvnet.hudson.test.Issue;
 import org.jvnet.hudson.test.JenkinsRule;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
@@ -84,6 +85,21 @@ class ReadJSONStepTest {
                         + "  assert json.tags[0] == 0\n"
                         + "  assert json.tags[1] == 1\n"
                         + "  assert json.tags[2] == 2\n"
+                        + "}",
+                true));
+        j.assertBuildStatusSuccess(p.scheduleBuild2(0));
+    }
+
+    @Issue("https://github.com/jenkinsci/pipeline-utility-steps-plugin/issues/449")
+    @Test
+    void readFileWithSurroundingWhitespace() throws Exception {
+        String file = writeJSON(" " + getJSON() + "\n");
+
+        WorkflowJob p = j.jenkins.createProject(WorkflowJob.class, "p");
+        p.setDefinition(new CpsFlowDefinition(
+                "node {\n" + "  def json = readJSON file: '"
+                        + file + "'\n" + "  assert json.tags.size() == 3\n"
+                        + "  assert json.tags[0] == 0\n"
                         + "}",
                 true));
         j.assertBuildStatusSuccess(p.scheduleBuild2(0));
