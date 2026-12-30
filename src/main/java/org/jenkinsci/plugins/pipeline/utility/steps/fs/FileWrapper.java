@@ -61,7 +61,7 @@ public class FileWrapper implements Serializable {
 
     protected FileWrapper(@NonNull FilePath base, @NonNull FilePath file) throws IOException, InterruptedException {
         this(file.getName(),
-                file.getRemote().substring(base.getRemote().length() + 1),
+                relativePath(base, file),
                 file.isDirectory(),
                 file.length(),
                 file.lastModified());
@@ -69,6 +69,12 @@ public class FileWrapper implements Serializable {
 
     protected FileWrapper(@NonNull FilePath file) throws IOException, InterruptedException {
         this(file.getName(), file.getRemote(), file.isDirectory(), file.length(), file.lastModified());
+    }
+
+    private static String relativePath(FilePath base, FilePath file) {
+        String path = file.getRemote().substring(base.getRemote().length());
+        // There is no separator left if the base is the root of a file system, because the root already ends with it
+        return path.startsWith("/") || path.startsWith("\\") ? path.substring(1) : path;
     }
 
     @Whitelisted @NonNull
