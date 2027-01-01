@@ -33,6 +33,8 @@ import java.io.IOException;
 import java.io.Reader;
 import java.io.StringReader;
 import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.apache.commons.io.IOUtils;
 import org.jenkinsci.plugins.pipeline.utility.steps.FilenameTestsUtils;
 import org.jenkinsci.plugins.pipeline.utility.steps.csv.Messages;
@@ -146,6 +148,26 @@ class ReadCSVStepTest {
                         + "  assert records[1].get('key') == '1'\n"
                         + "  assert records[1].get('value') == '2'\n"
                         + "  assert records[1].get('attr') == '3'\n"
+                        + "}",
+                true));
+        j.assertBuildStatusSuccess(p.scheduleBuild2(0));
+    }
+
+    @Test
+    void readUtf8BomHeader() throws Exception {
+        Path file = Files.createTempFile(temp.toPath(), "bom", ".csv");
+        Files.writeString(file, "\uFEFFa;b;c;d\ntest;1;2;3\n");
+        String path = FilenameTestsUtils.toPath(file.toFile());
+
+        WorkflowJob p = j.jenkins.createProject(WorkflowJob.class, "p");
+        p.setDefinition(new CpsFlowDefinition(
+                "node {\n"
+                        + "  def format = CSVFormat.EXCEL.withHeader().withDelimiter(';' as char)\n"
+                        + "  List<CSVRecord> records = readCSV file: '"
+                        + path + "', format: format\n"
+                        + "  assert records.size() == 1\n"
+                        + "  assert records[0].get('a') == 'test'\n"
+                        + "  assert records[0].get('d') == '3'\n"
                         + "}",
                 true));
         j.assertBuildStatusSuccess(p.scheduleBuild2(0));

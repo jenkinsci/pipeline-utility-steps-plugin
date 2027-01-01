@@ -36,6 +36,7 @@ import java.util.List;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
+import org.apache.commons.io.input.BOMInputStream;
 import org.jenkinsci.plugins.pipeline.utility.steps.AbstractFileOrTextStepExecution;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
 
@@ -82,7 +83,8 @@ public class ReadCSVStepExecution extends AbstractFileOrTextStepExecution<List<C
         if (isNotBlank(step.getFile())) {
             FilePath f = ws.child(step.getFile());
             if (f.exists() && !f.isDirectory()) {
-                return new InputStreamReader(f.read(), StandardCharsets.UTF_8);
+                return new InputStreamReader(
+                        BOMInputStream.builder().setInputStream(f.read()).get(), StandardCharsets.UTF_8);
             }
         }
 
